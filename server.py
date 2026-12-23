@@ -31,6 +31,7 @@ from netz import Netz
 from notes import with_mobile_layout
 from push import Push
 from widgets import WidgetLayout
+import xeneon
 from insights import Pins, error_list, log_access, log_audit, read_access, usage_ranking, vault_health, vault_tree
 
 SESSIONS = os.path.expanduser("~/.claude/projects/*/*.jsonl")
@@ -607,6 +608,7 @@ features = Features(types.SimpleNamespace(
     claude_dir=CLAUDE_DIR, claude_bin="/root/.local/bin/claude", roots=["/root"], tmux_socket=None, home=os.path.expanduser("~"),
     live_data=live_data, usage_data=usage_data, notify=lambda text: notify(text), find_session=find_session, read_session=read_session, chat_data=chat_data,
     session_id_ok=lambda s: bool(SESSION_ID.match(s))))
+widget = xeneon.Xeneon(types.SimpleNamespace(live_data=live_data, usage_data=usage_data, system_data=system_data, sessions_data=sessions_data))
 netz = Netz(HERE, auth, lambda text: notify(text), DOMAIN)
 firewall = Firewall(lambda text: notify(text), lambda text: log_audit(AUDIT_LOG, "-", "/api/firewall", 200, text))
 dateien = Dateien()
@@ -660,10 +662,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/shortcut/usage":  # Kurzbefehl: Schluessel im Kopf statt Cookie, nur dieser eine lesende Aufruf
             header = self.headers.get("Authorization", "")
-            if header.startswith("Bearer ") and auth.api_key_ok(self.client_ip(), header[7:]):
+            if header.startswith("Bearer ") and auth.api_key_ok(header[7:]):
                 self.reply(200, json.dumps(features.shortcut_usage()).encode(), "application/json")
             else:
                 self.reply(401, b'{"error": "Schluessel"}', "application/json")
+            return
+        if path == xeneon.PATH:
+            self.handle_xeneon()
             return
         if path != "/login" and not auth.valid(self.token()):
             if path.startswith("/api/"):
@@ -673,6 +678,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/netz-agent.zip":
             self.reply(200, netz.agent_zip(), "application/zip", [("Content-Disposition", 'attachment; filename="netz-agent.zip"')])
+            return
+        if path == xeneon.DOWNLOAD:
+            self.reply(200, xeneon.package(DOMAIN), "application/octet-stream", [("Content-Disposition", 'attachment; filename="claude-deck.icuewidget"')])
             return
         after, search = query.get("after", ["0"])[0], query.get("q", [""])[0]
         if path == "/api/ftp/download":
@@ -726,6 +734,21 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, body, "text/javascript; charset=utf-8" if path in SCRIPTS else "text/html; charset=utf-8")
         else:
             self.send_error(404)
+
+    def do_OPTIONS(self):
+        if urlsplit(self.path).path == xeneon.PATH:
+            self.reply(204, headers=xeneon.PREFLIGHT)
+        else:
+            self.send_error(404)
+
+    def handle_xeneon(self):
+        """Daten fuer das Xeneon-Edge-Widget: eigener Schluessel im Kopf statt Cookie."""
+        header = self.headers.get("Authorization", "")
+        if header.startswith("Bearer ") and auth.api_key_ok(header[7:], xeneon.SCOPE):
+            status, payload = 200, widget.data()
+        else:
+            status, payload = 401, {"error": "Schluessel"}
+        self.reply(status, json.dumps(payload).encode(), "application/json", xeneon.CORS)
 
     def stream(self):
         """Server-Sent Events: alle MONITOR_SECONDS Sekunden die laufenden Sessions und der Aktivitaets-Feed."""

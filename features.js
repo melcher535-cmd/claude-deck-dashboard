@@ -312,6 +312,9 @@ async function kontoErgaenzen() {
       `<div class="zeile"><div>Testnachricht<small>An alle angemeldeten Geräte</small></div><button class="tab" id="push-test" type="button">Senden</button></div>`) +
     karte("Kurzbefehl-Schlüssel", `<p class="kontext">Für einen Siri-Kurzbefehl „Wie viel Limit habe ich noch?“. Der Schlüssel darf nur diese eine Abfrage lesen: <span class="mono">/api/shortcut/usage</span>. Gespeichert wird nur eine Prüfsumme, er wird einmal angezeigt.</p>` +
       `<div class="zeile"><div>${schluessel.count} Schlüssel aktiv</div><div><button class="tab" id="key-neu" type="button">Neu erzeugen</button> <button class="tab" id="key-weg" type="button">Alle widerrufen</button></div></div><div id="key-anzeige"></div>`) +
+    karte("Xeneon Edge", `<p class="kontext">Widget für das Touchdisplay Corsair Xeneon Edge. Paket am Windows-PC laden, in iCUE importieren und den Schlüssel in den Einstellungen des Widgets einfügen. Der Schlüssel darf nur die Daten dieses Widgets lesen.</p>` +
+      `<div class="zeile"><div>Paket für iCUE 5.54 oder neuer</div><a class="tab" href="/claude-deck.icuewidget" download>Herunterladen</a></div>` +
+      `<div class="zeile"><div>Widget-Schlüssel<small>Widerrufen unter „Kurzbefehl-Schlüssel“</small></div><button class="tab" id="xeneon-key" type="button">Neu erzeugen</button></div><div id="xeneon-anzeige"></div>`) +
     karte("Sicherung", `<p class="kontext">Sichert dieses Dashboard und deine Claude-Einstellungen nach <span class="mono">/root/deck-backups</span>. Passwörter, Schlüssel und Zugangsdateien bleiben draußen. Die letzten 10 bleiben erhalten.</p>` +
       `<div class="zeile"><div>${sicherungen.length ? "Zuletzt: " + vor(sicherungen[0].mtime * 1000) + " · " + GROESSE(sicherungen[0].size) : "Noch keine Sicherung"}</div><button class="tab aktiv" id="sicherung-neu" type="button">Jetzt sichern</button></div>`));
   const schalter = document.getElementById("s-push");
@@ -321,9 +324,14 @@ async function kontoErgaenzen() {
     catch (e) { console.warn("Push:", e); schalter.setAttribute("aria-checked", !an); toast(e.message); }
   };
   document.getElementById("push-test").onclick = async () => { const r = await postJson("/api/push/test", {}); toast(r.sent ? `Gesendet an ${r.sent} Gerät(e)` : "Kein Gerät angemeldet oder Zustellung fehlgeschlagen"); };
+  const schluesselHtml = key => `<p class="kontext">Kopiere ihn jetzt, er wird nicht noch einmal gezeigt:</p><p class="mono" style="overflow-wrap:anywhere;user-select:all">${esc(key)}</p>`;
+  document.getElementById("xeneon-key").onclick = async () => {
+    const r = await postJson("/api/apikey/create", { scope: "xeneon" });
+    document.getElementById("xeneon-anzeige").innerHTML = schluesselHtml(r.key);
+  };
   document.getElementById("key-neu").onclick = async () => {
     const r = await postJson("/api/apikey/create", {});
-    document.getElementById("key-anzeige").innerHTML = `<p class="kontext">Kopiere ihn jetzt, er wird nicht noch einmal gezeigt:</p><p class="mono" style="overflow-wrap:anywhere;user-select:all">${esc(r.key)}</p>` +
+    document.getElementById("key-anzeige").innerHTML = schluesselHtml(r.key) +
       `<p class="kontext">Kurzbefehl: „Inhalt von URL abrufen“ mit <span class="mono">${esc(location.origin)}/api/shortcut/usage</span>, Methode GET, Kopfzeile <span class="mono">Authorization: Bearer …</span>, dann „Wert für text im Wörterbuch abrufen“ und „Text sprechen“.</p>`;
   };
   document.getElementById("key-weg").onclick = async () => { await postJson("/api/apikey/revoke", {}); toast("Alle Schlüssel widerrufen"); kontoSeite(); };

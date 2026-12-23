@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>'Claude Deck'</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <meta name="x-icue-property" content="deckKey" data-label="'Widget-Schl&#252;ssel'" data-type="textfield" data-default="''" />
+  <script type="application/json" id="x-icue-groups">
+  [{ "title": "'Claude Deck'", "properties": ["deckKey"], "info": "'Im Claude Deck unter Konto, Xeneon Edge erzeugen'" }]
+  </script>
+</head>
+<body>
+<style>
+  /* --u ist auf dem Geraet genau 1 px und skaliert nur in der iCUE-Vorschau mit. */
+  :root {
+    --u: calc(100vmin / 696);
+    --text: #fff; --leise: rgba(235,235,245,.68); --spur: rgba(120,120,128,.36);
+    --blau: #0a84ff; --ok: #30d158; --knapp: #ff9f0a; --leer: #ff6961;
+    --ring: calc(var(--u) * 200); --rand: calc(var(--u) * 20);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: #000; }
+  body { color: var(--text); font: 500 calc(var(--u) * 24)/1.25 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-tap-highlight-color: transparent; }
+  button { font: inherit; color: inherit; border: 0; text-align: left; cursor: pointer; touch-action: manipulation; }
+  button:active { filter: brightness(1.35); }
+  button:focus-visible { outline: calc(var(--u) * 3) solid var(--blau); outline-offset: calc(var(--u) * -3); }
+  [hidden] { display: none !important; }
+
+  .deck { height: 100%; padding: var(--rand); display: grid; gap: calc(var(--u) * 16); grid-template: calc(var(--u) * 72) minmax(0, 1fr) / minmax(0, 1fr);
+    background: radial-gradient(60% 50% at 10% 6%, rgba(10,132,255,.34), transparent 70%), radial-gradient(50% 45% at 92% 10%, rgba(191,90,242,.28), transparent 70%), radial-gradient(60% 50% at 75% 96%, rgba(48,209,88,.2), transparent 70%), #000; }
+  /* Glas ohne backdrop-filter: Hinter den Karten liegt nur ein weicher Verlauf, Unschaerfe waere unsichtbar und teuer. */
+  .glas { background: linear-gradient(145deg, rgba(255,255,255,.14), rgba(255,255,255,0) 55%), rgba(58,58,62,.42); border-radius: calc(var(--u) * 28);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.26), inset 0 0 0 1px rgba(255,255,255,.1), 0 12px 40px rgba(0,0,0,.45); }
+
+  .kopf { display: flex; align-items: center; gap: calc(var(--u) * 16); }
+  .marke { font-size: calc(var(--u) * 34); font-weight: 700; letter-spacing: -.02em; white-space: nowrap; padding-left: calc(var(--u) * 8); }
+  .reiter { display: none; flex: 1; height: 100%; padding: calc(var(--u) * 5); gap: calc(var(--u) * 4); }
+  .reiter button { flex: 1; min-width: 0; height: 100%; text-align: center; background: none; border-radius: calc(var(--u) * 23); font-weight: 600; color: var(--leise); }
+  .reiter button[aria-pressed="true"] { background: rgba(99,99,102,.75); color: var(--text); }
+  .status { margin-left: auto; height: 100%; padding: 0 calc(var(--u) * 24); display: flex; align-items: center; gap: calc(var(--u) * 12); white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .punkt { flex: none; width: calc(var(--u) * 16); height: calc(var(--u) * 16); border-radius: 50%; background: var(--spur); }
+  [data-lage="live"] .status .punkt { background: var(--ok); }
+  [data-lage="weg"] .status { background: rgba(255,69,58,.34); }
+  [data-lage="weg"] .status .punkt { background: var(--leer); }
+  [data-lage="weg"] .flaeche { opacity: .5; }
+
+  .flaeche { min-height: 0; display: grid; gap: calc(var(--u) * 16); }
+  .karte { min-width: 0; min-height: 0; overflow: hidden; padding: calc(var(--u) * 24); display: flex; flex-direction: column; gap: calc(var(--u) * 14); }
+  h2 { font-size: calc(var(--u) * 24); font-weight: 600; color: var(--leise); display: flex; justify-content: space-between; gap: 1em; white-space: nowrap; }
+  .klein { color: var(--leise); font-size: calc(var(--u) * 22); }
+  .hinweis { margin: auto; text-align: center; color: var(--leise); }
+
+  .ringe { flex: 1; min-height: 0; display: flex; justify-content: space-evenly; align-items: center; gap: calc(var(--u) * 16); }
+  .ring { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 10); text-align: center; white-space: nowrap; }
+  .kreis { position: relative; width: var(--ring); height: var(--ring); }
+  .kreis svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+  circle { fill: none; stroke: var(--spur); stroke-width: 9; }
+  circle.wert { stroke: var(--blau); stroke-linecap: round; transition: stroke-dasharray .6s cubic-bezier(.32,.72,0,1); }
+  .knapp circle.wert { stroke: var(--knapp); } .voll circle.wert { stroke: var(--leer); } .null circle.wert { stroke: none; }
+  .zahl { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(var(--ring) * .22); font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+
+  .liste { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: calc(var(--u) * 10); }
+  .zeile { flex: none; width: 100%; height: calc(var(--u) * 88); padding: 0 calc(var(--u) * 20); display: flex; align-items: center; gap: calc(var(--u) * 18); background: rgba(120,120,128,.24); border-radius: calc(var(--u) * 20); }
+  .zeile div { flex: 1; min-width: 0; }
+  .zeile b, .zeile .klein { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zeile .kontext { flex: none; text-align: right; }
+  .zeile b { font-size: calc(var(--u) * 27); font-weight: 600; }
+  .zeile.arbeitet .punkt { background: var(--ok); animation: puls 2s ease-in-out infinite; }
+  @keyframes puls { 50% { opacity: .35; } }
+
+  .werte { flex: 1; min-height: 0; display: flex; justify-content: space-evenly; gap: calc(var(--u) * 16); }
+  #server .werte { flex-direction: column; }
+  .balken { display: grid; grid-template-columns: 1fr auto; row-gap: calc(var(--u) * 8); }
+  .balken b { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .balken i { grid-column: 1 / 3; height: calc(var(--u) * 14); border-radius: 99px; overflow: hidden; background: var(--spur); }
+  .balken i::after { content: ""; display: block; height: 100%; width: var(--p, 0%); border-radius: 99px; background: var(--blau); transition: width .6s cubic-bezier(.32,.72,0,1); }
+  .balken.knapp i::after { background: var(--knapp); } .balken.voll i::after { background: var(--leer); }
+  .menge { align-self: center; text-align: center; }
+  .menge b { display: block; white-space: nowrap; font-size: calc(var(--u) * 58); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+
+  .meldung { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 12); padding: calc(var(--u) * 24); text-align: center; }
+  .meldung b { font-size: calc(var(--u) * 38); }
+
+  /* M quer 840x696 */
+  .flaeche { grid-template: "limits limits" calc(var(--u) * 256) "sessions server" minmax(0, 1fr) / 1.5fr 1fr; }
+  #limits { grid-area: limits; } #sessions { grid-area: sessions; } #heute { grid-area: heute; display: none; } #server { grid-area: server; }
+  @media (min-aspect-ratio: 1/1) and (max-aspect-ratio: 13/10) {
+    :root { --ring: calc(var(--u) * 150); }
+    .ring { flex-direction: row; text-align: left; gap: calc(var(--u) * 18); }
+    .ring .klein { white-space: normal; max-width: 8em; }
+    #laufzeit { display: none; }
+  }
+
+  /* L quer 1688x696 und XL quer 2536x696 */
+  @media (min-aspect-ratio: 2/1) and (min-height: 451px) {
+    :root { --ring: calc(var(--u) * 220); }
+    .flaeche { grid-template: "limits sessions heute" 5fr "limits sessions server" 6fr / 1.15fr 1.15fr 1fr; }
+    #heute { display: flex; } .menge b { font-size: calc(var(--u) * 44); }
+  }
+  @media (min-aspect-ratio: 3/1) and (min-height: 451px) {
+    :root { --ring: calc(var(--u) * 290); }
+    .flaeche { grid-template: "limits sessions heute server" minmax(0, 1fr) / 1.25fr 1.4fr .7fr 1fr; }
+    #heute .werte { flex-direction: column; }
+    .menge b { font-size: calc(var(--u) * 76); }
+    #server .balken { font-size: calc(var(--u) * 32); } #server .balken i { height: calc(var(--u) * 22); }
+  }
+
+  /* Hochkant: M 696x840, L 696x1688, XL 696x2536 */
+  @media (max-aspect-ratio: 1/1) {
+    :root { --ring: calc(var(--u) * 150); }
+    .flaeche { grid-template: "limits" calc(var(--u) * 312) "sessions" minmax(0, 1fr) "server" calc(var(--u) * 100) / minmax(0, 1fr); }
+    #server { padding-block: calc(var(--u) * 14); } #server h2 { display: none; } #server .werte { flex-direction: row; align-items: center; } .balken { flex: 1; }
+  }
+  @media (max-aspect-ratio: 1/2) {
+    :root { --ring: calc(var(--u) * 240); }
+    .flaeche { grid-template: "limits" calc(var(--u) * 410) "sessions" minmax(0, 1fr) "heute" calc(var(--u) * 220) "server" calc(var(--u) * 330) / minmax(0, 1fr); }
+    #heute { display: flex; } #server { padding-block: calc(var(--u) * 24); } #server h2 { display: flex; } #server .werte { flex-direction: column; align-items: stretch; } .balken { flex: none; }
+  }
+
+  /* S quer 840x344 und S hochkant 696x416: eine Karte, Umschalten ueber die Reiter */
+  @media (min-aspect-ratio: 3/2) and (max-height: 450px) {
+    :root { --u: calc(100vh / 344); --rand: calc(var(--u) * 14); --ring: calc(var(--u) * 150); }
+    .deck { gap: calc(var(--u) * 12); }
+    .marke, #limits h2, #server h2, #heute h2 { display: none; }
+    .reiter { display: flex; }
+    .flaeche { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+    .karte { grid-area: 1 / 1 !important; padding: calc(var(--u) * 16); display: none !important; }
+    [data-reiter="limits"] #limits, [data-reiter="sessions"] #sessions, [data-reiter="heute"] #heute, [data-reiter="server"] #server { display: flex !important; }
+    .ring { flex-direction: row; text-align: left; gap: calc(var(--u) * 18); } .ring .klein { white-space: normal; max-width: 8em; }
+    #sessions h2 { display: none; } .zeile { height: calc(var(--u) * 88); }
+    .status { padding: 0 calc(var(--u) * 18); }
+  }
+  @media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 2/1) and (max-height: 450px) {
+    :root { --u: calc(100vh / 416); }
+    .ring { flex-direction: column; text-align: center; gap: calc(var(--u) * 8); } .ring .klein { white-space: nowrap; max-width: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+
+<main class="deck" data-lage="start" data-reiter="limits">
+  <div class="kopf">
+    <div class="marke">Claude Deck</div>
+    <div class="reiter glas" role="group" aria-label="Ansicht">
+      <button type="button" data-ziel="limits">Limits</button><button type="button" data-ziel="sessions">Sessions</button><button type="button" data-ziel="heute">Heute</button><button type="button" data-ziel="server">Server</button>
+    </div>
+    <button type="button" class="status glas" id="status" aria-live="polite"><span class="punkt"></span><span id="status-text">Verbinde</span></button>
+  </div>
+  <button type="button" class="meldung glas" id="meldung"><b id="meldung-titel">Verbinde</b><span class="klein" id="meldung-text"></span></button>
+  <div class="flaeche" id="flaeche" hidden>
+    <section class="karte glas" id="limits"><h2><span>Limits</span><span id="limits-stand"></span></h2><div class="ringe" id="ringe"></div></section>
+    <section class="karte glas" id="sessions"><h2><span>Sessions</span><span id="sessions-zahl"></span></h2><div class="liste" id="liste"></div></section>
+    <section class="karte glas" id="heute"><h2><span>Heute</span></h2><div class="werte" id="tag"></div></section>
+    <section class="karte glas" id="server"><h2><span>Server</span><span id="laufzeit"></span></h2><div class="werte" id="last"></div></section>
+  </div>
+</main>
+<script src="widget.js"></script>
+</body>
+</html>

@@ -14,6 +14,7 @@ MAX_FAILURES = 5
 LOCK_SECONDS = 15 * 60
 MAX_TRACKED_IPS = 10_000
 API_KEYS_MAX = 5
+API_KEY_SCOPES = ("usage", "xeneon")  # Kurzbefehl, Xeneon-Edge-Widget
 STEPUP_SECONDS = 300
 MIN_PASSWORD_LENGTH = 12
 TOTP_STEP = 30
@@ -153,17 +154,21 @@ class Auth:
     def api_key_count(self):
         return len(self.creds.get("api_keys", []))
 
-    def create_api_key(self):
-        """Schluessel fuer den Kurzbefehl (nur lesend). Er wird nur als Pruefsumme gespeichert und hier einmal herausgegeben."""
+    def create_api_key(self, scope="usage"):
+        """Schluessel fuer genau eine lesende Abfrage. Er wird nur als Pruefsumme gespeichert und hier einmal herausgegeben."""
+        if scope not in API_KEY_SCOPES:
+            raise ValueError("unbekannter Schluesseltyp")
         token = secrets.token_urlsafe(32)
-        keys = self.creds.get("api_keys", []) + [{"hash": hashlib.sha256(token.encode()).hexdigest(), "created": int(self.wall())}]
+        keys = self.creds.get("api_keys", []) + [{"hash": hashlib.sha256(token.encode()).hexdigest(), "created": int(self.wall()), "scope": scope}]
         self.creds["api_keys"] = keys[-API_KEYS_MAX:]
         self._save()
         return token
 
-    def api_key_ok(self, ip, token):
+    def api_key_ok(self, token, scope="usage"):
+        """Ohne Sperre: 256 Bit Zufall sind nicht zu erraten, und fremde Seiten koennten sonst Widget und Kurzbefehl aussperren."""
         digest = hashlib.sha256(token.encode()).hexdigest()
-        return self._guard(ip, lambda: any(hmac.compare_digest(digest, k["hash"]) for k in self.creds.get("api_keys", [])))
+        keys = [k for k in self.creds.get("api_keys", []) if k.get("scope", "usage") == scope]
+        return any(hmac.compare_digest(digest, k["hash"]) for k in keys)
 
     def revoke_api_keys(self):
         self.creds.pop("api_keys", None)

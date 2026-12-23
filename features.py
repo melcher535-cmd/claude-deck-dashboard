@@ -173,7 +173,7 @@ class Features:
         if path == "/api/backup":
             return 200, self.backup()
         if path == "/api/apikey/create":
-            return 200, {"key": self.d.auth.create_api_key()}
+            return 200, {"key": self.d.auth.create_api_key(str(data.get("scope", "usage")))}
         if path == "/api/apikey/revoke":
             self.d.auth.revoke_api_keys()
             return ok

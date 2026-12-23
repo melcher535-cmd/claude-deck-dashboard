@@ -41,6 +41,7 @@ Claude Deck runs on a server you own and shows what Claude Code is doing (sessio
 - [Server file browser](#server-file-browser)
 - [Notifications](#notifications)
 - [Install as a phone app (iOS and Android)](#install-as-a-phone-app-ios-and-android)
+- [Corsair Xeneon Edge widget](#corsair-xeneon-edge-widget)
 - [Limits and automatic reset](#limits-and-automatic-reset)
 - [Languages](#languages)
 - [Security](#security)
@@ -536,6 +537,16 @@ Tips and limits
 
 The data stays on your server; only the shortcut and the local login are removed.
 
+## Corsair Xeneon Edge widget
+
+A native iCUE widget (`.icuewidget`) for the Xeneon Edge touch display: limits, running sessions, today's totals and server load. It refreshes every 5 seconds, keeps the last values when the connection drops and reconnects on its own. Tapping a session opens its chat in the PC's browser. The widget's text is German.
+
+1. Set `DECK_DOMAIN` in `.env`: the server writes it into the package, and the widget may talk to that host only (HTTPS, port 443).
+2. On the Windows PC (iCUE 5.54 or newer) open **Konto → Xeneon Edge**, download the package and create a widget key.
+3. Import the package in iCUE, add the widget to a page and paste the key into its settings.
+
+The key is read-only, works for `/api/shortcut/xeneon` only and is stored as a hash. Step-by-step guide in German: [docs/xeneon-edge.md](docs/xeneon-edge.md).
+
 ## Limits and automatic reset
 
 Claude Code keeps the numbers shown by `/usage` in `~/.claude.json` (`cachedUsageUtilization`, percentages only). The dashboard reads that cache; it never calls an API.
@@ -568,7 +579,7 @@ Treat this like an admin panel for your server.
 - All write endpoints require a session and the header `X-Deck: 1` (protection against cross-site requests).
 - Remote-control actions need the **step-up**: password and TOTP code again, valid for 5 minutes, with its own lockout. Each action shows a preview first and is logged in `audit.jsonl`. Without the step-up the server answers `403`.
 - Notes are read with path checks (no `..`, no symlinks out of the vault, no `.obsidian`).
-- Secrets are masked in the configuration view. The shortcut API key is stored only as a hash.
+- Secrets are masked in the configuration view. API keys (Siri shortcut, Xeneon Edge widget) are stored only as a hash, and each kind reads exactly one endpoint.
 - **Enable 2FA** under Konto and use a long password. Anyone who gets past the login and the step-up controls the host.
 - The original service runs as root. Prefer a dedicated user if you can; remote control then reaches only what that user may do.
 - Never commit `.env`, `credentials.json`, `push-keys.json`, `push-subs.json`, `netzwerk.json` or `netz-agent.json`. If one of them ever leaks, change the password, delete the file and let the dashboard create a new one.
@@ -596,24 +607,25 @@ Found a vulnerability? Please open a private security advisory on GitHub instead
 | `netz_scan.py`, `netz_http.py` | Device discovery, vendor and type guess, Wake-on-LAN, Tailscale status; HTTP helper with the private-address check |
 | `netz_agent.py` | The agent for the home network |
 | `netz.js`, `netz-einstellungen.js` | Network pages, widget sources, settings, source dialog |
+| `xeneon.py`, `xeneon-widget/` | Data and package for the Corsair Xeneon Edge widget, and its source |
 | `docs/screenshots/` | Pictures used in this README (made with invented sample data) |
 | `i18n.js`, `i18n-en.js` | Language switch: runtime translation engine and the English dictionary |
 | `qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT), draws the 2FA QR code in the browser |
 | `manifest.webmanifest`, `icon-*.png`, `favicon-*.png` | Home-screen app metadata and icons |
-| `test_*.py`, `test_i18n.js` | Tests |
+| `test_*.py`, `test_i18n.js`, `test_xeneon.js` | Tests |
 
 ## Tests
 
 The tests use plain `assert` statements and need no pytest. A tiny runner:
 
-The language engine has its own test: `node test_i18n.js`.
+The language engine and the Xeneon Edge widget have their own tests: `node test_i18n.js` and `node test_xeneon.js`.
 
 ```bash
 python3 - <<'EOF'
 import importlib, sys, traceback
 sys.path.insert(0, ".")
 failed = 0
-for name in ("test_server", "test_features", "test_viewer", "test_control", "test_widgets", "test_netz", "test_firewall", "test_docker", "test_ftp", "test_dateien"):
+for name in ("test_server", "test_features", "test_viewer", "test_control", "test_widgets", "test_netz", "test_firewall", "test_docker", "test_ftp", "test_dateien", "test_xeneon"):
     module = importlib.import_module(name)
     for test in dir(module):
         if test.startswith("test_"):

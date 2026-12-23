@@ -215,18 +215,15 @@ def test_backup_skips_secret_files_and_keeps_only_the_latest_ones():
 
 # --- Kurzbefehl-Schluessel ----------------------------------------------------------------
 
-def test_api_key_is_stored_hashed_checked_with_lockout_and_revocable():
+def test_api_key_is_stored_hashed_checked_and_revocable():
     with tmp() as d:
         store = os.path.join(d, "c.json")
         a = auth.Auth("pw", store=store, clock=lambda: 0)
         key = a.create_api_key()
         assert key not in open(store, encoding="utf-8").read() and a.api_key_count == 1
-        assert a.api_key_ok("1.1.1.1", key) and not a.api_key_ok("1.1.1.1", "falsch")
-        for _ in range(auth.MAX_FAILURES):
-            a.api_key_ok("2.2.2.2", "falsch")
-        assert not a.api_key_ok("2.2.2.2", key)  # gesperrte IP
+        assert a.api_key_ok(key) and not a.api_key_ok("falsch")
         a.revoke_api_keys()
-        assert not a.api_key_ok("3.3.3.3", key) and a.api_key_count == 0
+        assert not a.api_key_ok(key) and a.api_key_count == 0
 
 
 def test_graph_page_gets_a_phone_layout_without_touching_the_original():

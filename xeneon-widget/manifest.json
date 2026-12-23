@@ -1,0 +1,15 @@
+{
+  "author": "Claude Deck",
+  "id": "com.claudedeck.xeneon",
+  "name": "Claude Deck",
+  "description": "Limits, laufende Sessions und Serverlast aus dem eigenen Claude Deck",
+  "version": "1.0.0",
+  "preview_icon": "icon.svg",
+  "min_app_version": "5.54",
+  "min_framework_version": "1.10.0",
+  "os": [{ "platform": "windows" }],
+  "supported_devices": [{ "type": "dashboard_lcd", "features": ["sensor-screen"] }],
+  "interactive": true,
+  "required_plugins": ["widgetbuilder.linkprovider:Url:1.0"],
+  "permissions": [{ "type": "url", "domain": "deck.example.com", "port": 443 }]
+}
