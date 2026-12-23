@@ -5,7 +5,7 @@
 <title>Claude Deck</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font: 600 24px/1.3 "Segoe UI", system-ui, sans-serif; }
-  iframe { border: 0; transform-origin: 0 0; transition: opacity .3s; }
+  iframe { border: 0; transition: opacity .3s; }
   .weg iframe { opacity: .45; pointer-events: none; }
   #status { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); min-height: 72px; padding: 0 32px; border: 0; border-radius: 36px; background: #8e2a26; color: inherit; font: inherit; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
   #start { position: fixed; inset: 0; display: grid; place-items: center; }
@@ -29,10 +29,10 @@ if (location.hash) { // Schluessel aus der Adresse nehmen, er bleibt nur in dies
 }
 if (!localStorage.getItem("deck-thema")) localStorage.setItem("deck-thema", "dunkel");
 
-// Das Display hat rund 180 Punkte pro Zoll: Das Deck rechnet mit weniger Pixeln und wird vergroessert. Hochkant und M bekommen so das Handy-Layout.
+// Das Display hat rund 180 Punkte pro Zoll: Das Deck rechnet mit weniger Pixeln und wird vergroessert. zoom statt transform: scale, sonst zeichnet Chromium klein und zieht das Bild unscharf hoch. Hochkant und M bekommen so das Handy-Layout.
 function groesse() {
   const faktor = innerWidth > BREIT ? 1.3 : 1.5;
-  Object.assign(rahmen.style, { width: `${innerWidth / faktor}px`, height: `${innerHeight / faktor}px`, transform: `scale(${faktor})` });
+  Object.assign(rahmen.style, { width: `${innerWidth / faktor}px`, height: `${innerHeight / faktor}px`, zoom: faktor });
 }
 const holen = (url, optionen) => fetch(url, { cache: "no-store", signal: AbortSignal.timeout(ZEITLIMIT_MS), ...optionen });
 async function verbinden() { // true: angemeldet, false: Schluessel gilt nicht mehr, Fehler: keine Verbindung

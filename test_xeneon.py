@@ -212,6 +212,7 @@ def test_shell_page_is_public_and_holds_no_data():
         status, headers, body = deck.call(xeneon.SHELL)
         assert status == 200 and headers["Referrer-Policy"] == "no-referrer" and headers["Content-Security-Policy"] == "frame-ancestors 'none'"
         assert not re.search(rb"[\w-]{43}", body)
+        assert b"zoom: faktor" in body and b"scale(" not in body  # scale zeichnet das Deck unscharf
 
 
 def test_preflight_is_answered_only_for_the_widget_address():
