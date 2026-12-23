@@ -312,9 +312,9 @@ async function kontoErgaenzen() {
       `<div class="zeile"><div>Testnachricht<small>An alle angemeldeten Geräte</small></div><button class="tab" id="push-test" type="button">Senden</button></div>`) +
     karte("Kurzbefehl-Schlüssel", `<p class="kontext">Für einen Siri-Kurzbefehl „Wie viel Limit habe ich noch?“. Der Schlüssel darf nur diese eine Abfrage lesen: <span class="mono">/api/shortcut/usage</span>. Gespeichert wird nur eine Prüfsumme, er wird einmal angezeigt.</p>` +
       `<div class="zeile"><div>${schluessel.count} Schlüssel aktiv</div><div><button class="tab" id="key-neu" type="button">Neu erzeugen</button> <button class="tab" id="key-weg" type="button">Alle widerrufen</button></div></div><div id="key-anzeige"></div>`) +
-    karte("Xeneon Edge", `<p class="kontext">Widget für das Touchdisplay Corsair Xeneon Edge. Paket am Windows-PC laden, in iCUE importieren und den Schlüssel in den Einstellungen des Widgets einfügen. Der Schlüssel darf nur die Daten dieses Widgets lesen.</p>` +
+    karte("Xeneon Edge", `<p class="kontext">Widget für das Touchdisplay Corsair Xeneon Edge. Paket am Windows-PC laden, in iCUE importieren und den Schlüssel in den Einstellungen des Widgets einfügen. Behandle den Schlüssel wie ein Passwort: Er meldet das Widget an. Kritische Aktionen fragen trotzdem nach Passwort und Code.</p>` +
       `<div class="zeile"><div>Paket für iCUE 5.54 oder neuer</div><a class="tab" href="/claude-deck.icuewidget" download>Herunterladen</a></div>` +
-      `<div class="zeile"><div>Widget-Schlüssel<small>Widerrufen unter „Kurzbefehl-Schlüssel“</small></div><button class="tab" id="xeneon-key" type="button">Neu erzeugen</button></div><div id="xeneon-anzeige"></div>`) +
+      `<div class="zeile"><div>Widget-Schlüssel<small>Öffnet das ganze Deck. Widerrufen unter „Kurzbefehl-Schlüssel“</small></div><button class="tab" id="xeneon-key" type="button">Neu erzeugen</button></div><div id="xeneon-anzeige"></div>`) +
     karte("Sicherung", `<p class="kontext">Sichert dieses Dashboard und deine Claude-Einstellungen nach <span class="mono">/root/deck-backups</span>. Passwörter, Schlüssel und Zugangsdateien bleiben draußen. Die letzten 10 bleiben erhalten.</p>` +
       `<div class="zeile"><div>${sicherungen.length ? "Zuletzt: " + vor(sicherungen[0].mtime * 1000) + " · " + GROESSE(sicherungen[0].size) : "Noch keine Sicherung"}</div><button class="tab aktiv" id="sicherung-neu" type="button">Jetzt sichern</button></div>`));
   const schalter = document.getElementById("s-push");
@@ -326,8 +326,8 @@ async function kontoErgaenzen() {
   document.getElementById("push-test").onclick = async () => { const r = await postJson("/api/push/test", {}); toast(r.sent ? `Gesendet an ${r.sent} Gerät(e)` : "Kein Gerät angemeldet oder Zustellung fehlgeschlagen"); };
   const schluesselHtml = key => `<p class="kontext">Kopiere ihn jetzt, er wird nicht noch einmal gezeigt:</p><p class="mono" style="overflow-wrap:anywhere;user-select:all">${esc(key)}</p>`;
   document.getElementById("xeneon-key").onclick = async () => {
-    const r = await postJson("/api/apikey/create", { scope: "xeneon" });
-    document.getElementById("xeneon-anzeige").innerHTML = schluesselHtml(r.key);
+    const r = await kritisch("/api/apikey/create", { scope: "deck" }, { titel: "Widget-Schlüssel erzeugen", erfolg: "Schlüssel erzeugt" });
+    if (r) document.getElementById("xeneon-anzeige").innerHTML = schluesselHtml(r.key);
   };
   document.getElementById("key-neu").onclick = async () => {
     const r = await postJson("/api/apikey/create", {});

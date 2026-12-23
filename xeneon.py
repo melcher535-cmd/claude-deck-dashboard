@@ -8,11 +8,15 @@ import time
 import zipfile
 
 PATH = "/api/shortcut/xeneon"
+SHELL = "/xeneon"
+LOGIN = "/xeneon/login"
 DOWNLOAD = "/claude-deck.icuewidget"
-SCOPE = "xeneon"
+SCOPES = ("xeneon", "deck")
 PLACEHOLDER = "deck.example.com"
 FILES = ("icon.svg", "index.html", "manifest.json", "widget.js")
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xeneon-widget")
+SHELL_FILE = os.path.join(os.path.dirname(SOURCE), "xeneon.html")
+SHELL_HEADERS = [("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", "frame-ancestors 'none'")]
 LIMITS = ("session", "weekly_all")
 TODAY_SECONDS = 60  # die Tageszahlen lesen alle Verlaeufe (ueber 1 s), der Rest ist billig
 CORS = [("Access-Control-Allow-Origin", "*")]  # iCUE laedt das Widget von einer fremden Herkunft; ohne Cookies, nur mit Schluessel im Kopf

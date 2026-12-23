@@ -539,13 +539,13 @@ The data stays on your server; only the shortcut and the local login are removed
 
 ## Corsair Xeneon Edge widget
 
-A native iCUE widget (`.icuewidget`) for the Xeneon Edge touch display: limits, running sessions, today's totals including estimated costs, and server load. It refreshes every 5 seconds, keeps the last values when the connection drops and reconnects on its own. Tapping a session opens its chat in the PC's browser. The widget's text is German.
+A native iCUE widget (`.icuewidget`) for the Xeneon Edge touch display that shows the whole dashboard, sidebar included, from size M up. Size S is too small for that and shows limits, running sessions, today's totals and server load. It keeps the last screen when the connection drops and reconnects and signs in on its own.
 
 1. Set `DECK_DOMAIN` in `.env`: the server writes it into the package, and the widget may talk to that host only (HTTPS, port 443).
 2. On the Windows PC (iCUE 5.54 or newer) open **Konto → Xeneon Edge**, download the package and create a widget key.
 3. Import the package in iCUE, add the widget to a page and paste the key into its settings.
 
-The key is read-only, works for `/api/shortcut/xeneon` only and is stored as a hash. Step-by-step guide in German: [docs/xeneon-edge.md](docs/xeneon-edge.md).
+Treat the key like a password: `/xeneon/login` trades it for a normal session. It is stored as a hash, creating one needs the step-up, and critical actions still ask for password and code. Its sessions cannot change the password, the second factor or the keys. A new password or revoking the keys ends the access. Step-by-step guide in German: [docs/xeneon-edge.md](docs/xeneon-edge.md).
 
 ## Limits and automatic reset
 
@@ -579,7 +579,7 @@ Treat this like an admin panel for your server.
 - All write endpoints require a session and the header `X-Deck: 1` (protection against cross-site requests).
 - Remote-control actions need the **step-up**: password and TOTP code again, valid for 5 minutes, with its own lockout. Each action shows a preview first and is logged in `audit.jsonl`. Without the step-up the server answers `403`.
 - Notes are read with path checks (no `..`, no symlinks out of the vault, no `.obsidian`).
-- Secrets are masked in the configuration view. API keys (Siri shortcut, Xeneon Edge widget) are stored only as a hash, and each kind reads exactly one endpoint.
+- Secrets are masked in the configuration view. API keys (Siri shortcut, Xeneon Edge widget) are stored only as a hash. The Siri key reads one endpoint, the widget key opens the dashboard.
 - **Enable 2FA** under Konto and use a long password. Anyone who gets past the login and the step-up controls the host.
 - The original service runs as root. Prefer a dedicated user if you can; remote control then reaches only what that user may do.
 - Never commit `.env`, `credentials.json`, `push-keys.json`, `push-subs.json`, `netzwerk.json` or `netz-agent.json`. If one of them ever leaks, change the password, delete the file and let the dashboard create a new one.
@@ -607,7 +607,7 @@ Found a vulnerability? Please open a private security advisory on GitHub instead
 | `netz_scan.py`, `netz_http.py` | Device discovery, vendor and type guess, Wake-on-LAN, Tailscale status; HTTP helper with the private-address check |
 | `netz_agent.py` | The agent for the home network |
 | `netz.js`, `netz-einstellungen.js` | Network pages, widget sources, settings, source dialog |
-| `xeneon.py`, `xeneon-widget/` | Data and package for the Corsair Xeneon Edge widget, and its source |
+| `xeneon.py`, `xeneon-widget/`, `xeneon.html` | Data and package for the Corsair Xeneon Edge widget, its source, and the frame that holds the whole dashboard |
 | `docs/screenshots/` | Pictures used in this README (made with invented sample data) |
 | `i18n.js`, `i18n-en.js` | Language switch: runtime translation engine and the English dictionary |
 | `qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT), draws the 2FA QR code in the browser |

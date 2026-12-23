@@ -20,7 +20,7 @@ function folge(code, versuche) {
 
 if (typeof module !== "undefined") module.exports = { stufe, kurz, dollar, dauer, folge, SCHLUESSEL };
 else {
-  const $ = id => document.getElementById(id), deck = document.querySelector(".deck");
+  const $ = id => document.getElementById(id), deck = document.querySelector(".deck"), gross = matchMedia("(min-height: 451px)");
   let schluessel = null, daten = null, zuletzt = 0, versuche = 0, naechster = 0, uhr = 0, anfrage = null;
 
   // Alle fremden Texte laufen ueber textContent, nie ueber innerHTML.
@@ -99,6 +99,10 @@ else {
       const neu = antwort.ok ? await antwort.json() : null;
       if (anfrage !== diese) return;
       code = antwort.status;
+      if (neu && neu.deck && gross.matches && window === top && !(typeof iCUE === "object" && iCUE.isPreview)) { // ab Groesse M das ganze Deck; der Schluessel hinter # geht nie an den Server
+        location.href = `${DECK}/xeneon#${schluessel}`;
+        return;
+      }
       if (neu) { daten = neu; zuletzt = Date.now(); zeichnen(); }
     } catch (e) { console.warn("Claude Deck nicht erreichbar:", e); code = 0; }
     finally { clearTimeout(zeit); }
@@ -123,6 +127,7 @@ else {
   document.querySelectorAll("[data-ziel]").forEach(b => { b.onclick = () => reiter(b.dataset.ziel); });
   $("status").onclick = $("meldung").onclick = abfragen;
   addEventListener("online", abfragen);
+  addEventListener("pageshow", e => { if (e.persisted) abfragen(); }); // zurueck aus dem ganzen Deck
   setInterval(() => { einstellungen(); statusText(); }, 1000); // iCUE setzt deckKey manchmal erst nach dem Start
   reiter("limits");
   icueEvents = { onDataUpdated: einstellungen, onICUEInitialized: einstellungen };

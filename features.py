@@ -173,7 +173,10 @@ class Features:
         if path == "/api/backup":
             return 200, self.backup()
         if path == "/api/apikey/create":
-            return 200, {"key": self.d.auth.create_api_key(str(data.get("scope", "usage")))}
+            scope = str(data.get("scope", "usage"))
+            if scope == "deck" and not self.d.auth.is_elevated(token):
+                raise PermissionError("stepup")
+            return 200, {"key": self.d.auth.create_api_key(scope)}
         if path == "/api/apikey/revoke":
             self.d.auth.revoke_api_keys()
             return ok

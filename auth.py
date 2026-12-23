@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import secrets
 import struct
+import threading
 import time
 
 from storage import read_json, write_json
@@ -14,7 +15,7 @@ MAX_FAILURES = 5
 LOCK_SECONDS = 15 * 60
 MAX_TRACKED_IPS = 10_000
 API_KEYS_MAX = 5
-API_KEY_SCOPES = ("usage", "xeneon")  # Kurzbefehl, Xeneon-Edge-Widget
+API_KEY_SCOPES = ("usage", "xeneon", "deck")  # Kurzbefehl, Uebersicht auf dem Xeneon Edge, ganzes Deck auf dem Xeneon Edge
 STEPUP_SECONDS = 300
 MIN_PASSWORD_LENGTH = 12
 TOTP_STEP = 30
@@ -42,6 +43,8 @@ class Auth:
         self.wall = wall
         self.creds = read_json(store, {}) if store else {}
         self.sessions = {}  # Token -> Ablaufzeit
+        self.key_lock = threading.Lock()  # Widerruf und neues Passwort duerfen keine gleichzeitige Schluessel-Anmeldung uebersehen
+        self.key_sessions = set()  # Token, die ein Schluessel statt des Passworts geoeffnet hat
         self.elevated = {}  # Token -> Ende der Sicherheitsstufe
         self.failures = {}  # IP -> (Fehlversuche, gesperrt bis)
 
@@ -118,9 +121,12 @@ class Auth:
         if not self._guard(ip, lambda: self.password_ok(current) & self.code_ok(code)):
             return None
         salt = secrets.token_bytes(16)
-        self.creds.update(salt=salt.hex(), hash=hash_password(new, salt))
-        self._save()
-        self.sessions.clear()
+        with self.key_lock:
+            self.creds.update(salt=salt.hex(), hash=hash_password(new, salt))
+            self.creds["api_keys"] = [k for k in self.creds.get("api_keys", []) if k.get("scope") != "deck"]  # oeffnen Sitzungen wie das alte Passwort
+            self._save()
+            self.sessions.clear()
+            self.key_sessions.clear()
         self.elevated.clear()
         return self._new_session()
 
@@ -170,9 +176,22 @@ class Auth:
         keys = [k for k in self.creds.get("api_keys", []) if k.get("scope", "usage") == scope]
         return any(hmac.compare_digest(digest, k["hash"]) for k in keys)
 
+    def login_with_key(self, key):
+        """Sitzung fuer das ganze Deck auf dem Xeneon Edge, None bei falschem Schluessel."""
+        with self.key_lock:
+            if not self.api_key_ok(key, "deck"):
+                return None
+            token = self._new_session()
+            self.key_sessions.add(token)
+            return token
+
     def revoke_api_keys(self):
-        self.creds.pop("api_keys", None)
-        self._save()
+        with self.key_lock:
+            self.creds.pop("api_keys", None)
+            self._save()
+            for token in self.key_sessions:
+                self.logout(token)
+            self.key_sessions.clear()
 
     def step_up(self, ip, token, password, code=""):
         """Sicherheitsstufe fuer kritische Aktionen: Passwort und Code erneut pruefen, gilt dann STEPUP_SECONDS."""

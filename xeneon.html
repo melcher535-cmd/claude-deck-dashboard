@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Claude Deck</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font: 600 24px/1.3 "Segoe UI", system-ui, sans-serif; }
+  iframe { border: 0; transform-origin: 0 0; transition: opacity .3s; }
+  .weg iframe { opacity: .45; pointer-events: none; }
+  #status { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); min-height: 72px; padding: 0 32px; border: 0; border-radius: 36px; background: #8e2a26; color: inherit; font: inherit; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+  #start { position: fixed; inset: 0; display: grid; place-items: center; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<iframe id="deck" title="Claude Deck" hidden></iframe>
+<div id="start">Claude Deck wird geladen …</div>
+<button id="status" type="button" aria-live="polite" hidden></button>
+<script>
+// Rahmen fuer das ganze Deck auf dem Xeneon Edge. Er bleibt stehen, wenn die Verbindung abbricht, und meldet sich selbst wieder an.
+const TAKT_MS = 5000, ZEITLIMIT_MS = 10000, WARTEN_MAX_MS = 30000, BREIT = 1200;
+const rahmen = document.getElementById("deck"), status = document.getElementById("status"), start = document.getElementById("start");
+let hash = "", versuche = 0, naechster = 0, uhr = 0, laeuft = false;
+
+if (location.hash) { // Schluessel aus der Adresse nehmen, er bleibt nur in dieser Ansicht
+  sessionStorage.setItem("deck-key", location.hash.slice(1));
+  sessionStorage.setItem("deck-start", history.length); // das Widget liegt genau einen Eintrag davor
+  history.replaceState(null, "", location.pathname);
+}
+if (!localStorage.getItem("deck-thema")) localStorage.setItem("deck-thema", "dunkel");
+
+// Das Display hat rund 180 Punkte pro Zoll: Das Deck rechnet mit weniger Pixeln und wird vergroessert. Hochkant und M bekommen so das Handy-Layout.
+function groesse() {
+  const faktor = innerWidth > BREIT ? 1.3 : 1.5;
+  Object.assign(rahmen.style, { width: `${innerWidth / faktor}px`, height: `${innerHeight / faktor}px`, transform: `scale(${faktor})` });
+}
+const holen = (url, optionen) => fetch(url, { cache: "no-store", signal: AbortSignal.timeout(ZEITLIMIT_MS), ...optionen });
+async function verbinden() { // true: angemeldet, false: Schluessel gilt nicht mehr, Fehler: keine Verbindung
+  let antwort = await holen("/api/stepup/status");
+  if (antwort.status === 401) {
+    antwort = await holen("/xeneon/login", { method: "POST", headers: { Authorization: `Bearer ${sessionStorage.getItem("deck-key")}` } });
+    if (antwort.status === 401) return false;
+  }
+  if (!antwort.ok) throw new Error(`Status ${antwort.status}`);
+  return true;
+}
+function deckZeigen() {
+  let gut = false;
+  try { gut = rahmen.contentWindow.location.pathname === "/"; } catch (e) { console.warn("Deck-Seite nicht lesbar, wird neu geladen:", e); }
+  if (gut) hash = rahmen.contentWindow.location.hash;
+  else rahmen.src = `/?neu=${Date.now()}${hash}`; // Anmeldeseite, Fehlerseite oder erster Start
+  rahmen.hidden = false;
+  start.hidden = true;
+}
+function anzeigen() {
+  const weg = versuche > 0, sek = Math.max(0, Math.ceil((naechster - Date.now()) / 1000));
+  document.body.classList.toggle("weg", weg);
+  status.hidden = !weg;
+  if (weg) status.textContent = sek && !laeuft ? `Keine Verbindung · neuer Versuch in ${sek} s` : "Verbinde …";
+}
+function zumWidget() { // fragt dort nach einem neuen Schluessel; jeder Klick im Deck hat einen Eintrag im Verlauf ergaenzt
+  rahmen.hidden = status.hidden = true;
+  start.hidden = false;
+  start.textContent = "Schlüssel ungültig. Bitte in iCUE einen neuen eintragen.";
+  history.go(Number(sessionStorage.getItem("deck-start")) - history.length - 1);
+}
+async function runde() {
+  if (laeuft) return;
+  clearTimeout(uhr);
+  laeuft = true;
+  try {
+    if (!await verbinden()) { zumWidget(); return; }
+    versuche = 0;
+    deckZeigen();
+  } catch (e) { console.warn("Claude Deck nicht erreichbar:", e); versuche++; }
+  finally { laeuft = false; }
+  const pause = versuche ? Math.min(WARTEN_MAX_MS, 1000 * 2 ** versuche) : TAKT_MS;
+  naechster = Date.now() + pause;
+  uhr = setTimeout(runde, pause);
+  anzeigen();
+}
+status.onclick = runde;
+addEventListener("online", runde);
+addEventListener("resize", groesse);
+setInterval(anzeigen, 1000);
+groesse();
+runde();
+</script>
+</body>
+</html>

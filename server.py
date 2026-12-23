@@ -688,6 +688,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == xeneon.PATH:
             self.handle_xeneon()
             return
+        if path == xeneon.SHELL:  # Rahmen fuer das ganze Deck auf dem Xeneon Edge, ohne Daten
+            with open(xeneon.SHELL_FILE, "rb") as f:
+                self.reply(200, f.read(), headers=xeneon.SHELL_HEADERS)
+            return
         if path != "/login" and not auth.valid(self.token()):
             if path.startswith("/api/"):
                 self.reply(401, b'{"error": "login"}', "application/json")
@@ -759,11 +763,20 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    def bearer(self):
+        header = self.headers.get("Authorization", "")
+        return header[7:] if header.startswith("Bearer ") else ""
+
+    def handle_xeneon_login(self):
+        token = auth.login_with_key(self.bearer())
+        log_access(ACCESS_LOG, self.client_ip(), "login-widget" if token else "fehlschlag")
+        self.reply(200 if token else 401, b"{}", "application/json", [self.session_cookie(token)] if token else [])
+
     def handle_xeneon(self):
         """Daten fuer das Xeneon-Edge-Widget: eigener Schluessel im Kopf statt Cookie."""
-        header = self.headers.get("Authorization", "")
-        if header.startswith("Bearer ") and auth.api_key_ok(header[7:], xeneon.SCOPE):
-            status, payload = 200, widget.data()
+        scope = next((s for s in xeneon.SCOPES if auth.api_key_ok(self.bearer(), s)), None)
+        if scope:
+            status, payload = 200, {**widget.data(), "deck": scope == "deck"}
         else:
             status, payload = 401, {"error": "Schluessel"}
         self.reply(status, json.dumps(payload).encode(), "application/json", xeneon.CORS)
@@ -797,6 +810,8 @@ class Handler(BaseHTTPRequestHandler):
             self.redirect("/login", [("Set-Cookie", f"{COOKIE}=; Max-Age=0; {COOKIE_FLAGS}")])
         elif path == "/login":
             self.handle_login()
+        elif path == xeneon.LOGIN:
+            self.handle_xeneon_login()
         elif path == "/api/netz/push":  # Agent im Heimnetz: eigener Token statt Sitzung
             self.handle_netz_push()
         elif path.startswith("/api/") and auth.valid(self.token()) and self.headers.get("X-Deck") == "1":
@@ -862,6 +877,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if auth.locked(ip):
                 status, payload = 429, {"error": "Zu viele Fehlversuche. Bitte später erneut versuchen."}
+            elif path.startswith(("/api/account/", "/api/apikey/", "/api/push/")) and self.token() in auth.key_sessions:
+                status, payload = 403, {"error": "Auf dem Xeneon Edge gesperrt. Bitte im Browser ändern."}
             elif path == "/api/stepup":
                 ok = auth.step_up(ip, self.token(), text("password"), text("code"))
                 status, payload = (200, {"ok": True}) if ok else (403, {"error": "Passwort oder Code falsch."})

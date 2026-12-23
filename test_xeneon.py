@@ -130,6 +130,90 @@ def test_widget_address_needs_its_key_and_answers_with_cors():
         assert deck.call("/api/live", Authorization=f"Bearer {key}")[0] == 401
 
 
+def test_deck_key_opens_a_session_and_read_only_keys_do_not():
+    with Deck() as deck:
+        for scope, expected in (("deck", 200), ("xeneon", 401), ("usage", 401)):
+            key = server.auth.create_api_key(scope)
+            status, headers, _ = deck.call(xeneon.LOGIN, "POST", Authorization=f"Bearer {key}")
+            assert status == expected and bool(headers["Set-Cookie"]) == (expected == 200), scope
+            assert "Access-Control-Allow-Origin" not in headers
+        assert deck.call(xeneon.LOGIN, "OPTIONS")[0] == 404
+
+
+def test_widget_learns_whether_its_key_opens_the_whole_deck():
+    with Deck() as deck:
+        for scope in ("deck", "xeneon"):
+            key = server.auth.create_api_key(scope)
+            assert json.loads(deck.call(xeneon.PATH, Authorization=f"Bearer {key}")[2])["deck"] is (scope == "deck")
+
+
+def test_session_from_a_key_reads_the_deck_but_cannot_touch_account_or_keys():
+    with Deck() as deck:
+        cookie = f"{server.COOKIE}={server.auth.login_with_key(server.auth.create_api_key('deck'))}"
+        assert deck.call("/api/stepup/status", Cookie=cookie)[0] == 200
+        for path in ("/api/account/totp/begin", "/api/account/password", "/api/apikey/create", "/api/apikey/revoke", "/api/push/subscribe"):
+            assert deck.call(path, "POST", Cookie=cookie, **{"X-Deck": "1"})[0] == 403, path
+
+
+def test_revoking_keys_ends_their_sessions_only():
+    a = auth.Auth("geheim")
+    widget, browser = a.login_with_key(a.create_api_key("deck")), a.login("1.1.1.1", "geheim")
+    a.revoke_api_keys()
+    assert not a.valid(widget) and a.valid(browser)
+
+
+def test_revoking_wins_against_logins_running_at_the_same_time():
+    a = auth.Auth("geheim")
+    key, stop, tokens = a.create_api_key("deck"), threading.Event(), []
+
+    def attack():
+        while not stop.is_set():
+            tokens.append(a.login_with_key(key))
+    threads = [threading.Thread(target=attack) for _ in range(4)]
+    for t in threads:
+        t.start()
+    while len(tokens) < 2000:
+        stop.wait(0.001)
+    try:
+        a.revoke_api_keys()
+    finally:
+        stop.set()
+        for t in threads:
+            t.join()
+    assert a.login_with_key(key) is None and not any(a.valid(t) for t in tokens if t)
+
+
+def test_new_password_also_ends_the_access_of_deck_keys():
+    a = auth.Auth("geheim")
+    key, siri = a.create_api_key("deck"), a.create_api_key()
+    a.change_password("1.1.1.1", "geheim", "", "ganz-neues-passwort")
+    assert a.login_with_key(key) is None and a.api_key_ok(siri)
+
+
+def test_deck_key_is_only_created_with_the_step_up():
+    a = auth.Auth("geheim")
+    f, saved = server.features, server.features.d.auth
+    token = a.login("1.1.1.1", "geheim")
+    f.d.auth = a
+    try:
+        try:
+            f.post("/api/apikey/create", {"scope": "deck"}, "1.1.1.1", token)
+            raise AssertionError("ohne Sicherheitsstufe erzeugt")
+        except PermissionError:
+            pass
+        assert a.step_up("1.1.1.1", token, "geheim")
+        assert f.post("/api/apikey/create", {"scope": "deck"}, "1.1.1.1", token)[1]["key"]
+    finally:
+        f.d.auth = saved
+
+
+def test_shell_page_is_public_and_holds_no_data():
+    with Deck() as deck:
+        status, headers, body = deck.call(xeneon.SHELL)
+        assert status == 200 and headers["Referrer-Policy"] == "no-referrer" and headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+        assert not re.search(rb"[\w-]{43}", body)
+
+
 def test_preflight_is_answered_only_for_the_widget_address():
     with Deck() as deck:
         status, headers, _ = deck.call(xeneon.PATH, "OPTIONS")
