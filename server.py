@@ -404,7 +404,9 @@ def expire_limits(limits, now):
 def usage_data():
     """Limits aus dem Cache, den Claude Code fuer /usage in ~/.claude.json pflegt (kein Token noetig)."""
     with open(os.path.expanduser("~/.claude.json"), encoding="utf-8") as f:
-        cache = json.load(f)["cachedUsageUtilization"]
+        cache = json.load(f).get("cachedUsageUtilization")
+    if not cache:  # Claude Code hat (noch) keine Limits gespeichert, etwa nach neuer Anmeldung
+        return {"fetched": None, "limits": [], "extra_usage": None, "spend": None, "per_model": {}}
     u = cache["utilization"]
     now = datetime.datetime.now(UTC)
     return {"fetched": cache["fetchedAtMs"], "limits": expire_limits(u["limits"], now), "extra_usage": u["extra_usage"], "spend": u["spend"],
@@ -488,7 +490,7 @@ def sample_usage_forever():
     while True:
         try:
             u = usage_data()
-            if u["fetched"] != last:
+            if u["limits"] and u["fetched"] != last:
                 last = u["fetched"]
                 row = {"t": u["fetched"], **{limit["kind"]: limit["percent"] for limit in u["limits"]}}
                 with open(HISTORY, "a", encoding="utf-8") as f:

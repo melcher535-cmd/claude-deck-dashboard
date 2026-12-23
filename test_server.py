@@ -248,3 +248,10 @@ def test_expired_limit_shows_zero_and_notifies_once_after_reset():
     finally:
         server.notify = original
     assert sent == ["Session-Limit (5 Std) zurückgesetzt (war 96 %)"]
+
+
+def test_usage_data_is_empty_when_claude_code_has_no_usage_cache(tmp_path, monkeypatch):
+    (tmp_path / ".claude.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    u = server.usage_data()
+    assert u["limits"] == [] and u["per_model"] == {} and u["fetched"] is None

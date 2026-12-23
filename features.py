@@ -136,7 +136,8 @@ class Features:
         u = self.d.usage_data()
         percent = {l["kind"]: l["percent"] for l in u["limits"]}
         session, week = percent.get("session"), percent.get("weekly_all")
-        return {"session": session, "weekly": week, "text": f"Session {session} Prozent verbraucht, Woche {week} Prozent."}
+        text = f"Session {session} Prozent verbraucht, Woche {week} Prozent." if percent else "Keine Limit-Werte vorhanden."
+        return {"session": session, "weekly": week, "text": text}
 
     # --- Tabellen fuer den Server ----------------------------------------------------
     def get_routes(self):

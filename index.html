@@ -781,7 +781,7 @@ function titelAktualisieren() {
 }
 function usageKarte() {
   const u = daten && daten.usage;
-  if (!u) return "";
+  if (!u || !u.limits.length) return "";
   const zeilen = u.limits.map(l => limitZeile(LIMIT_NAMEN[l.kind] || l.kind, l.percent, l.resets_at, prognose(l.kind, l.resets_at))).join("") +
     Object.entries(u.per_model).map(([k, v]) => limitZeile(k.replace(/^seven_day_/, "Woche · "), v.utilization, v.resets_at)).join("");
   const alt = (Date.now() - u.fetched) / 60000;
