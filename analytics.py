@@ -17,26 +17,39 @@ def project_of(transcript_path):
     return parts[-2] if len(parts) >= 2 else "(unbekannt)"
 
 
-def cost_breakdown(costs_path, titles, weeks=8, top=15):
-    """Geschaetzte Kosten je Projekt, Session und Woche aus dem Kostenlog. titles: Session-ID -> Titel."""
-    by_project, by_session, by_week = collections.Counter(), collections.Counter(), collections.Counter()
+def cost_increments(costs_path):
+    """Zeilen des Kostenlogs mit ihrem Kostenzuwachs in USD: (Zeile, Zuwachs).
+
+    Jede Zeile enthaelt den bisherigen Gesamtwert ihrer Session, nicht die Kosten eines Schritts. Faellt der Wert
+    (Verlauf nicht lesbar, andere Kostenquelle), zaehlt erst wieder, was ueber den bisherigen Hoechststand hinausgeht.
+    """
+    # ponytail: beginnt der Zaehler nach --resume neu bei 0 (nur mit harness-cost-Datei der Statusline), fehlt der Teil unter dem Hoechststand
+    highest = collections.defaultdict(float)
     try:
         with open(costs_path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
-                    d = json.loads(line)
+                    row = json.loads(line)
                 except ValueError:
                     continue
-                usd = d.get("estimated_cost_usd", 0)
-                by_project[project_of(d.get("transcript_path"))] += usd
-                by_session[d.get("session_id", "?")] += usd
-                try:
-                    year, week, _ = datetime.date.fromisoformat(d["timestamp"][:10]).isocalendar()
-                    by_week[f"{year}-W{week:02d}"] += usd
-                except (KeyError, ValueError):
-                    continue
+                sid, usd = row.get("session_id"), row.get("estimated_cost_usd", 0)
+                yield row, max(0, usd - highest[sid])
+                highest[sid] = max(highest[sid], usd)
     except OSError:
-        pass
+        return
+
+
+def cost_breakdown(costs_path, titles, weeks=8, top=15):
+    """Geschaetzte Kosten je Projekt, Session und Woche aus dem Kostenlog. titles: Session-ID -> Titel."""
+    by_project, by_session, by_week = collections.Counter(), collections.Counter(), collections.Counter()
+    for d, usd in cost_increments(costs_path):
+        by_project[project_of(d.get("transcript_path"))] += usd
+        by_session[d.get("session_id", "?")] += usd
+        try:
+            year, week, _ = datetime.date.fromisoformat(d["timestamp"][:10]).isocalendar()
+            by_week[f"{year}-W{week:02d}"] += usd
+        except (KeyError, ValueError):
+            continue
     rounded = lambda counter, n=None: [(k, round(v, 2)) for k, v in counter.most_common(n)]
     return {"projects": rounded(by_project), "weeks": [(k, round(v, 2)) for k, v in sorted(by_week.items())[-weeks:]],
             "sessions": [(sid, titles.get(sid) or sid[:8], usd) for sid, usd in rounded(by_session, top)], "total": round(sum(by_project.values()), 2)}

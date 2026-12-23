@@ -20,7 +20,7 @@ from urllib.error import URLError
 from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import Request, urlopen
 
-from analytics import hours_until_full
+from analytics import cost_increments, hours_until_full
 from auth import MIN_PASSWORD_LENGTH, Auth
 from docker_apps import DockerApps
 from features import MONITOR_SECONDS, STREAM_SECONDS, Features
@@ -138,16 +138,7 @@ CONTEXT_TAIL_BYTES = 400_000
 
 def session_cost(sid):
     """Geschaetzte Kosten einer Session aus dem Kostenlog (leer, wenn das Log sie nicht kennt)."""
-    total = 0.0
-    try:
-        with open(COSTS_LOG, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                if sid in line:
-                    d = json.loads(line)
-                    if d.get("session_id") == sid:
-                        total += d.get("estimated_cost_usd", 0)
-    except (OSError, ValueError):
-        return None
+    total = sum(usd for d, usd in cost_increments(COSTS_LOG) if d.get("session_id") == sid)
     return round(total, 2) if total else None
 
 
@@ -380,17 +371,9 @@ def config_data():
 
 def costs_data():
     daily, by_model = collections.Counter(), collections.Counter()
-    try:
-        with open(os.path.expanduser("~/.claude/metrics/costs.jsonl"), encoding="utf-8", errors="replace") as f:
-            for line in f:
-                try:
-                    d = json.loads(line)
-                except ValueError:
-                    continue
-                daily[d["timestamp"][:10]] += d.get("estimated_cost_usd", 0)
-                by_model[d.get("model", "?")] += d.get("estimated_cost_usd", 0)
-    except OSError:
-        pass
+    for d, usd in cost_increments(COSTS_LOG):
+        daily[d["timestamp"][:10]] += usd
+        by_model[d.get("model", "?")] += usd
     return {"daily": [(k, round(v, 2)) for k, v in sorted(daily.items())[-30:]],
             "by_model": [(k, round(v, 2)) for k, v in by_model.most_common()], "total": round(sum(daily.values()), 2),
             "harnesses": [(h, shutil.which(h)) for h in HARNESSES]}

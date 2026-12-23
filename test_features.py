@@ -98,11 +98,49 @@ def test_cost_breakdown_groups_by_project_week_and_session_for_windows_and_linux
         path = os.path.join(d, "costs.jsonl")
         rows = [{"timestamp": "2026-10-12T10:00:00Z", "session_id": "s1", "transcript_path": "C:\\Users\\x\\.claude\\projects\\C--Users-x\\s1.jsonl", "estimated_cost_usd": 1.5},
                 {"timestamp": "2026-10-12T11:00:00Z", "session_id": "s2", "transcript_path": "/root/.claude/projects/-root/s2.jsonl", "estimated_cost_usd": 0.5},
-                {"timestamp": "2026-10-12T12:00:00Z", "session_id": "s2", "transcript_path": "/root/.claude/projects/-root/s2.jsonl", "estimated_cost_usd": 0.25}]
+                {"timestamp": "2026-10-12T12:00:00Z", "session_id": "s2", "transcript_path": "/root/.claude/projects/-root/s2.jsonl", "estimated_cost_usd": 0.75}]
         write(path, "".join(json.dumps(r) + "\n" for r in rows) + "kaputt\n")
         r = analytics.cost_breakdown(path, {"s2": "Titel"})
         assert dict(r["projects"]) == {"C--Users-x": 1.5, "-root": 0.75}
         assert r["sessions"][0][:2] == ("s1", "s1") and r["sessions"][1][1:] == ("Titel", 0.75) and r["total"] == 2.25 and r["weeks"] == [("2026-W42", 2.25)]
+
+
+def cost_log(d, *rows):
+    """Kostenlog aus (Zeitstempel, Session, Zaehlerstand in USD)."""
+    path = os.path.join(d, "costs.jsonl")
+    write(path, "".join(json.dumps({"timestamp": t, "session_id": s, "transcript_path": f"/root/.claude/projects/-root/{s}.jsonl",
+                                    "model": "m", "estimated_cost_usd": usd}) + "\n" for t, s, usd in rows))
+    return path
+
+
+def test_cost_increments_turn_running_totals_into_growth_per_session():
+    with tmp() as d:
+        path = cost_log(d, ("2026-10-11T10:00:00Z", "a", 6.0), ("2026-10-11T11:00:00Z", "b", 1.0), ("2026-10-12T10:00:00Z", "a", 6.5), ("2026-10-12T11:00:00Z", "a", 9.25))
+        assert [(r["session_id"], usd) for r, usd in analytics.cost_increments(path)] == [("a", 6.0), ("b", 1.0), ("a", 0.5), ("a", 2.75)]
+
+
+def test_cost_increments_do_not_count_twice_when_the_total_drops_and_recovers():
+    with tmp() as d:
+        path = cost_log(d, ("2026-10-12T10:00:00Z", "a", 5.0), ("2026-10-12T11:00:00Z", "a", 0), ("2026-10-12T12:00:00Z", "a", 6.0))
+        assert [usd for _, usd in analytics.cost_increments(path)] == [5.0, 0, 1.0]
+
+
+def test_cost_breakdown_puts_only_the_growth_into_each_week():
+    with tmp() as d:
+        r = analytics.cost_breakdown(cost_log(d, ("2026-10-11T10:00:00Z", "a", 6.0), ("2026-10-12T10:00:00Z", "a", 9.25)), {})
+        assert r["weeks"] == [("2026-W41", 6.0), ("2026-W42", 3.25)] and r["total"] == 9.25 and r["sessions"] == [("a", "a", 9.25)]
+
+
+def test_costs_page_and_session_cost_use_the_last_running_total():
+    original = server.COSTS_LOG
+    with tmp() as d:
+        server.COSTS_LOG = cost_log(d, ("2026-10-11T10:00:00Z", "a", 6.0), ("2026-10-12T10:00:00Z", "a", 6.5), ("2026-10-12T11:00:00Z", "a", 9.25))
+        try:
+            costs = server.costs_data()
+            assert server.session_cost("a") == 9.25 and server.session_cost("fehlt") is None
+        finally:
+            server.COSTS_LOG = original
+    assert costs["daily"] == [("2026-10-11", 6.0), ("2026-10-12", 3.25)] and costs["by_model"] == [("m", 9.25)] and costs["total"] == 9.25
 
 
 def test_activity_intervals_split_on_long_pauses():
