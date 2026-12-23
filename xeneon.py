@@ -44,10 +44,7 @@ class Xeneon:
             return self.today_value
 
     def usage(self):
-        try:
-            u = self.d.usage_data()
-        except (OSError, ValueError):  # ~/.claude.json fehlt oder wird gerade geschrieben: der Rest des Widgets soll weiterlaufen
-            return [], None
+        u = self.d.usage_data()
         return [{k: l[k] for k in ("kind", "percent", "resets_at")} for l in u["limits"] if l["kind"] in LIMITS], u["fetched"]
 
     def data(self):

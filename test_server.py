@@ -1,5 +1,7 @@
 import datetime
+import json
 import os
+import sys
 import tempfile
 from unittest import mock
 
@@ -254,9 +256,54 @@ def test_expired_limit_shows_zero_and_notifies_once_after_reset():
     assert sent == ["Session-Limit (5 Std) zurückgesetzt (war 96 %)"]
 
 
-def test_usage_data_is_empty_when_claude_code_has_no_usage_cache():
-    with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, HOME=home):
-        with open(os.path.join(home, ".claude.json"), "w", encoding="utf-8") as f:
-            f.write("{}")
+REPORT = {"type": "assistant", "usage_report": {"session": {}, "rate_limits": {"limits": [
+    {"kind": "session", "group": "session", "percent": 26, "resets_at": "2099-12-23T19:30:00+00:00", "scope": None, "severity": "normal", "is_active": True},
+    {"kind": "weekly_all", "group": "weekly", "percent": 0, "resets_at": None, "scope": None, "severity": "normal", "is_active": False}], "extra_usage": None}}}
+EMPTY_USAGE = {"fetched": None, "limits": [], "extra_usage": None}
+
+
+def printing(*messages):
+    """Befehl, der wie claude -p eine JSON-Zeile je Nachricht ausgibt."""
+    return [sys.executable, "-c", "import sys; print(sys.argv[1])", "\n".join(json.dumps(m) for m in messages)]
+
+
+def test_usage_data_is_empty_before_the_first_query():
+    with mock.patch.object(server, "usage_state", EMPTY_USAGE):
+        assert server.usage_data() == {"fetched": None, "limits": [], "extra_usage": None, "spend": None, "per_model": {}}
+
+
+def test_usage_data_shows_the_limits_reported_by_claude_code():
+    with mock.patch.object(server, "usage_state", EMPTY_USAGE):
+        server.refresh_usage(printing({"type": "system"}, REPORT, {"type": "result"}))
         u = server.usage_data()
-    assert u["limits"] == [] and u["per_model"] == {} and u["fetched"] is None
+    assert [(l["kind"], l["percent"]) for l in u["limits"]] == [("session", 26), ("weekly_all", 0)] and u["fetched"] > 0
+
+
+def test_failed_usage_query_keeps_the_last_values():
+    state = {"fetched": 1, "limits": REPORT["usage_report"]["rate_limits"]["limits"], "extra_usage": None}
+    no_rates = {"type": "assistant", "usage_report": {"session": {}, "rate_limits": None}}
+    for command in (printing({"type": "result"}), printing(no_rates), [sys.executable, "-c", "print('kaputt')"]):
+        with mock.patch.object(server, "usage_state", state):
+            try:
+                server.refresh_usage(command)
+                raise AssertionError("Fehler erwartet")
+            except ValueError:
+                pass
+            assert server.usage_data()["fetched"] == 1 and len(server.usage_data()["limits"]) == 2
+
+
+def test_usage_sample_is_stored_only_when_values_change():
+    with tempfile.TemporaryDirectory() as d, mock.patch.object(server, "usage_state", EMPTY_USAGE), mock.patch.object(server, "HISTORY", os.path.join(d, "h.jsonl")):
+        refresh = lambda: server.refresh_usage(printing(REPORT))
+        last = server.sample_usage(None, set(), refresh)
+        assert server.sample_usage(last, set(), refresh) == last == {"session": 26, "weekly_all": 0}
+        assert len(server.usage_history()) == 1
+
+
+def test_reset_is_reported_although_the_query_already_returns_the_new_window():
+    just_now = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=2)).isoformat()
+    old = {"fetched": 1, "limits": [{"kind": "session", "percent": 96, "severity": "critical", "resets_at": just_now}], "extra_usage": None}
+    sent = []
+    with tempfile.TemporaryDirectory() as d, mock.patch.object(server, "usage_state", old), mock.patch.object(server, "HISTORY", os.path.join(d, "h.jsonl")), mock.patch.object(server, "notify", sent.append):
+        server.sample_usage(None, set(), lambda: server.refresh_usage(printing(REPORT)))
+    assert sent == ["Session-Limit (5 Std) zurückgesetzt (war 96 %)"]

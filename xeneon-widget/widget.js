@@ -35,7 +35,7 @@ else {
     kreis.querySelector(".wert").setAttribute("stroke-dasharray", `${Math.min(100, prozent || 0)} 100`);
     kreis.append(el("div", "zahl", limit ? `${prozent} %` : "–"));
     const rest = limit ? Date.parse(limit.resets_at) - Date.now() : 0;
-    e.append(kreis, el("div", "", el("div", "", name), el("div", "klein", !limit ? "keine Daten" : rest > 0 ? `Reset in ${dauer(rest).replaceAll(" ", "\u00a0")}` : "zurückgesetzt")));
+    e.append(kreis, el("div", "", el("div", "", name), el("div", "klein", !limit ? "keine Daten" : !limit.resets_at ? "kein Zeitfenster" : rest > 0 ? `Reset in ${dauer(rest).replaceAll(" ", "\u00a0")}` : "zurückgesetzt")));
     return e;
   }
   function balken(name, prozent) {

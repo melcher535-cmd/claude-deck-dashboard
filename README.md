@@ -297,7 +297,7 @@ Remove the host from `/etc/caddy/Caddyfile` and reload Caddy.
 | Service is `failed` | `journalctl -u claude-deck -n 50 --no-pager` shows the Python error. |
 | Login page loads but sign-in does nothing | The browser rejected the `Secure` cookie on plain HTTP. Use the HTTPS address. |
 | Sessions list is empty | The service user differs from the Claude Code user, or `~/.claude/projects` is empty. |
-| Limits show `0 %` or stale values | `~/.claude.json` has no `cachedUsageUtilization` yet. Run Claude Code and open `/usage` once. |
+| Limits are missing or outdated | `journalctl -u claude-deck` shows `usage-sample:` with the reason. Test with `claude -p /usage` as the service user: it needs a recent Claude Code (tested with 2.1.357), signed in with a claude.ai plan. |
 | Web Push switch does nothing | You need HTTPS, `DECK_DOMAIN` set to your host name, and on iOS the home-screen app. |
 | `ModuleNotFoundError: cryptography` | `sudo apt install python3-cryptography` (or `pip install cryptography`). |
 | Caddy cannot get a certificate | DNS record missing or wrong, or ports 80 and 443 are blocked. `journalctl -u caddy -n 50 --no-pager`. |
@@ -334,7 +334,7 @@ All of these hold private data, stay in the project folder and are listed in `.g
 | `credentials.json` | Password hash and TOTP secret (mode 600) |
 | `push-keys.json`, `push-subs.json` | VAPID keys and device subscriptions |
 | `access-log.jsonl`, `audit.jsonl` | Login events, remote-control actions |
-| `usage-history.jsonl` | One data point every 5 minutes at most |
+| `usage-history.jsonl` | One data point per change, every 5 minutes at most |
 | `pins.json`, `watch.json`, `widgets.json` | Pinned sessions, session alarms, overview layout and custom widgets |
 
 ## Network
@@ -549,9 +549,9 @@ The key is read-only, works for `/api/shortcut/xeneon` only and is stored as a h
 
 ## Limits and automatic reset
 
-Claude Code keeps the numbers shown by `/usage` in `~/.claude.json` (`cachedUsageUtilization`, percentages only). The dashboard reads that cache; it never calls an API.
+Every 5 minutes the dashboard runs `claude -p /usage --output-format stream-json` in the background and reads the documented [`usage_report`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport) field. This makes no model call and uses no tokens. The dashboard never touches the Claude Code credentials. Anthropic marks the field as experimental, so its shape may change.
 
-Claude Code refreshes the cache only while it is running. So that a finished 5-hour or weekly window does not show a stale value, the server checks `resets_at` on every read: once the time has passed, the limit is displayed as 0 % and one reset notification is sent. As soon as Claude Code writes fresh data, the real values replace this.
+If the query fails, the last values stay visible with their age. Once `resets_at` has passed, a limit is displayed as 0 % and one reset notification is sent, until the next query brings the new window.
 
 ## Languages
 
@@ -645,7 +645,7 @@ EOF
 
 - Docker: no Compose files, no image update check yet, and no firewall for published Docker ports (see above).
 - Costs are token based estimates, not money. The context bar is relative to 1 million tokens because the real window size per model is not known.
-- Limit values are only as fresh as the Claude Code cache.
+- Limit values are up to 5 minutes old.
 - Only the interface is translated; server messages such as push notifications stay German (see [Languages](#languages)).
 - The layout is checked with Chrome screenshots, not on every device.
 - The graph view needs a graph file written by graphify; without a vault the vault pages stay empty.

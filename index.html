@@ -785,11 +785,11 @@ function usageKarte() {
   const zeilen = u.limits.map(l => limitZeile(LIMIT_NAMEN[l.kind] || l.kind, l.percent, l.resets_at, prognose(l.kind, l.resets_at))).join("") +
     Object.entries(u.per_model).map(([k, v]) => limitZeile(k.replace(/^seven_day_/, "Woche · "), v.utilization, v.resets_at)).join("");
   const alt = (Date.now() - u.fetched) / 60000;
-  const extra = u.extra_usage.is_enabled ? `Zusatznutzung an` : "Zusatznutzung aus";
+  const extra = u.extra_usage?.is_enabled ? `Zusatznutzung an` : "Zusatznutzung aus";
   const hoechste = höchsteAuslastung();
   const warnung = hoechste >= 80 ? `<p class="warnung${hoechste >= 95 ? " rot" : ""}">Achtung: ${hoechste} % eines Limits verbraucht.</p>` : "";
   return `<div class="karte" style="margin-bottom:18px"><p class="label">Nutzungslimits (/usage) · ${extra}</p>${warnung}<div class="ringe">${zeilen}</div>` +
-    `<p class="kontext">Stand: ${vor(u.fetched)}${alt > 10 ? " · veraltet: Claude Code aktualisiert den Cache nur bei aktiver Nutzung" : ""}. Prozent, keine Token-Zahl.</p></div>`;
+    `<p class="kontext">Stand: ${vor(u.fetched)}${alt > 10 ? " · veraltet: Abfrage bei Claude Code fehlgeschlagen" : ""}. Prozent, keine Token-Zahl.</p></div>`;
 }
 async function api(url) {
   const antwort = await fetch(url);

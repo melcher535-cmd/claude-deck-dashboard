@@ -32,8 +32,8 @@ def test_payload_puts_working_sessions_first_and_leaves_out_paths_and_processes(
     assert "geheim" not in json.dumps(d)
 
 
-def test_payload_survives_a_half_written_claude_config():
-    d = xeneon.Xeneon(deps(usage_data=lambda: json.loads("{"))).data()
+def test_payload_works_without_limits():
+    d = xeneon.Xeneon(deps(usage_data=lambda: {"fetched": None, "limits": []})).data()
     assert d["limits"] == [] and d["limits_fetched"] is None and len(d["sessions"]) == 2
 
 

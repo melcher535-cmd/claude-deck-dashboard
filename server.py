@@ -379,22 +379,47 @@ def costs_data():
             "harnesses": [(h, shutil.which(h)) for h in HARNESSES]}
 
 
+def is_expired(limit, now):
+    """resets_at fehlt, solange fuer ein Limit kein Zeitfenster laeuft."""
+    return bool(limit["resets_at"]) and datetime.datetime.fromisoformat(limit["resets_at"]) <= now
+
+
 def expire_limits(limits, now):
-    """Der Cache wird nur von Claude Code erneuert: Ist resets_at vorbei, gilt das Limit als zurueckgesetzt."""
-    return [{**l, "percent": 0, "severity": "normal", "reset": True, "was_percent": l["percent"]}
-            if datetime.datetime.fromisoformat(l["resets_at"]) <= now else l for l in limits]
+    """Ist resets_at seit der letzten Abfrage vorbei, gilt das Limit als zurueckgesetzt."""
+    return [{**l, "percent": 0, "severity": "normal", "reset": True, "was_percent": l["percent"]} if is_expired(l, now) else l for l in limits]
+
+
+CLAUDE_BIN = "/root/.local/bin/claude"
+# /usage laeuft ohne Modellaufruf und verbraucht keine Tokens. Ohne Einstellungen und MCP-Server starten auch keine Hooks.
+USAGE_COMMAND = (CLAUDE_BIN, "-p", "/usage", "--output-format", "stream-json", "--verbose", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence")
+USAGE_TIMEOUT = 60
+usage_state = {"fetched": None, "limits": [], "extra_usage": None}
+
+
+def parse_usage_report(output):
+    """rate_limits aus dem Feld usage_report (Agent SDK: SDKUsageReport), None ohne Limits."""
+    for line in output.splitlines():
+        report = json.loads(line).get("usage_report")
+        if report:
+            return report["rate_limits"]
+    return None
+
+
+def refresh_usage(command=USAGE_COMMAND):
+    """Fragt Claude Code nach den Limits. Schlaegt das fehl, bleibt der letzte Stand mit seinem Alter stehen."""
+    global usage_state
+    result = subprocess.run(command, capture_output=True, text=True, timeout=USAGE_TIMEOUT, stdin=subprocess.DEVNULL, cwd="/")
+    rates = parse_usage_report(result.stdout)
+    if not rates or rates["limits"] is None:
+        raise ValueError(f"/usage ohne Limits (Code {result.returncode})")
+    usage_state = {"fetched": int(time.time() * 1000), "limits": rates["limits"], "extra_usage": rates.get("extra_usage")}
 
 
 def usage_data():
-    """Limits aus dem Cache, den Claude Code fuer /usage in ~/.claude.json pflegt (kein Token noetig)."""
-    with open(os.path.expanduser("~/.claude.json"), encoding="utf-8") as f:
-        cache = json.load(f).get("cachedUsageUtilization")
-    if not cache:  # Claude Code hat (noch) keine Limits gespeichert, etwa nach neuer Anmeldung
-        return {"fetched": None, "limits": [], "extra_usage": None, "spend": None, "per_model": {}}
-    u = cache["utilization"]
-    now = datetime.datetime.now(UTC)
-    return {"fetched": cache["fetchedAtMs"], "limits": expire_limits(u["limits"], now), "extra_usage": u["extra_usage"], "spend": u["spend"],
-            "per_model": {k: v for k, v in u.items() if k.startswith("seven_day_") and isinstance(v, dict)}}
+    """Letzter Stand der Limits. Abgefragt wird nur im Hintergrund, damit kein Seitenaufruf auf Claude Code wartet."""
+    state = usage_state
+    return {"fetched": state["fetched"], "limits": expire_limits(state["limits"], datetime.datetime.now(UTC)), "extra_usage": state["extra_usage"],
+            "spend": None, "per_model": {}}
 
 
 HISTORY = f"{HERE}/usage-history.jsonl"
@@ -449,9 +474,11 @@ def alert_on_limits(limits, alerted):
 
 def alert_on_resets(limits, alerted, now):
     for limit in limits:
+        if not limit.get("reset"):
+            continue
         key = (limit["kind"], "reset", limit["resets_at"])
         age = now - datetime.datetime.fromisoformat(limit["resets_at"])
-        if limit.get("reset") and key not in alerted and age < RESET_ALERT_MAX_AGE:
+        if key not in alerted and age < RESET_ALERT_MAX_AGE:
             alerted.add(key)
             notify(f"{LIMIT_NAMES.get(limit['kind'], limit['kind'])} zurückgesetzt (war {limit['was_percent']} %)")
 
@@ -460,6 +487,8 @@ def alert_on_forecast(limits, history, alerted, now=None):
     """Meldet einmal je Zuruecksetzung, wenn ein Limit bei dem aktuellen Tempo vor dem Reset voll waere."""
     now = now or datetime.datetime.now(UTC)
     for limit in limits:
+        if not limit["resets_at"]:
+            continue
         hours, key = hours_until_full(history, limit["kind"]), (limit["kind"], "prognose", limit["resets_at"])
         reset_hours = (datetime.datetime.fromisoformat(limit["resets_at"]) - now).total_seconds() / 3600
         if hours is not None and hours < min(FORECAST_ALERT_HOURS, reset_hours) and key not in alerted and limit["percent"] < 100:
@@ -467,22 +496,28 @@ def alert_on_forecast(limits, history, alerted, now=None):
             notify(f"{LIMIT_NAMES.get(limit['kind'], limit['kind'])}: bei diesem Tempo in etwa {hours:.0f} Std voll")
 
 
+def sample_usage(last, alerted, refresh=refresh_usage):
+    """Ein Messpunkt: schreibt geaenderte Werte in den Verlauf und warnt. Gibt die zuletzt gespeicherten Werte zurueck."""
+    alert_on_resets(usage_data()["limits"], alerted, datetime.datetime.now(UTC))  # vor der Abfrage: danach gilt schon das neue Zeitfenster
+    refresh()
+    u = usage_data()
+    values = {limit["kind"]: limit["percent"] for limit in u["limits"]}
+    if not values or values == last:
+        return last
+    with open(HISTORY, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"t": u["fetched"], **values}) + "\n")
+    alert_on_limits(u["limits"], alerted)
+    alert_on_forecast(u["limits"], usage_history(), alerted)
+    return values
+
+
 def sample_usage_forever():
-    """Speichert die Auslastung, sobald Claude Code neue Werte in den Cache schreibt, und warnt bei hoher Auslastung."""
     history = usage_history()
-    last, alerted = (history[-1]["t"] if history else None), set()
+    last, alerted = ({k: v for k, v in history[-1].items() if k != "t"} if history else None), set()
     while True:
         try:
-            u = usage_data()
-            if u["limits"] and u["fetched"] != last:
-                last = u["fetched"]
-                row = {"t": u["fetched"], **{limit["kind"]: limit["percent"] for limit in u["limits"]}}
-                with open(HISTORY, "a", encoding="utf-8") as f:
-                    f.write(json.dumps(row) + "\n")
-                alert_on_limits(u["limits"], alerted)
-                alert_on_forecast(u["limits"], usage_history(), alerted)
-            alert_on_resets(u["limits"], alerted, datetime.datetime.now(UTC))
-        except (OSError, KeyError, ValueError, URLError) as e:
+            last = sample_usage(last, alerted)
+        except (OSError, KeyError, ValueError, URLError, subprocess.SubprocessError) as e:
             print(f"usage-sample: {e!r}", file=sys.stderr)
         time.sleep(SAMPLE_SECONDS)
 
@@ -588,7 +623,7 @@ FORECAST_ALERT_HOURS = 6
 PUSH = Push(f"{HERE}/push-keys.json", f"{HERE}/push-subs.json", f"https://{DOMAIN}")
 features = Features(types.SimpleNamespace(
     here=HERE, vault=VAULT, graph=GRAPH, costs_log=COSTS_LOG, sessions_glob=SESSIONS, domain=DOMAIN, backup_dir=BACKUP_DIR, backup_sources=BACKUP_SOURCES, push=PUSH, auth=auth,
-    claude_dir=CLAUDE_DIR, claude_bin="/root/.local/bin/claude", roots=["/root"], tmux_socket=None, home=os.path.expanduser("~"),
+    claude_dir=CLAUDE_DIR, claude_bin=CLAUDE_BIN, roots=["/root"], tmux_socket=None, home=os.path.expanduser("~"),
     live_data=live_data, usage_data=usage_data, notify=lambda text: notify(text), find_session=find_session, read_session=read_session, chat_data=chat_data,
     session_id_ok=lambda s: bool(SESSION_ID.match(s))))
 widget = xeneon.Xeneon(types.SimpleNamespace(live_data=live_data, usage_data=usage_data, system_data=system_data, sessions_data=sessions_data))
