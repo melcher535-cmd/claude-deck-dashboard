@@ -1,4 +1,5 @@
 """Tests fuer das Xeneon-Edge-Widget: Schluesselrechte, Datenumfang, Paket und die beiden Adressen des Servers."""
+import datetime
 import io
 import json
 import re
@@ -20,7 +21,7 @@ def deps(**extra):
             {"sessionId": "a", "name": "arbeitet", "status": "busy", "cwd": "/root", "updatedAt": 1, "action": "Edit x.py", "context": 7, "pid": 2}], "spare": 0},
         "usage_data": lambda: {"fetched": 1, "limits": [{"kind": "session", "percent": 40, "resets_at": "2026-12-23T20:00:00+00:00", "x": 1}, {"kind": "other", "percent": 1, "resets_at": "x"}]},
         "system_data": lambda: {"load": (1.0, 0, 0), "cpus": 4, "mem_total": 100, "mem_available": 25, "disk_total": 200, "disk_used": 50, "uptime": 60, "top": [["1", "2", "3", "geheim"]]},
-        "sessions_data": lambda: {"daily": []}}
+        "sessions_data": lambda: {"daily": []}, "costs_data": lambda: {"daily": []}}
     return types.SimpleNamespace(**{**base, **extra})
 
 
@@ -45,6 +46,12 @@ def test_expensive_day_totals_are_read_once_per_minute():
     now[0] = xeneon.TODAY_SECONDS + 1
     x.data()
     assert len(calls) == 2
+
+
+def test_today_shows_only_the_costs_of_today():
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    assert xeneon.Xeneon(deps(costs_data=lambda: {"daily": [("2020-01-01", 9.0), (today, 1.25)]})).data()["today"]["cost"] == 1.25
+    assert xeneon.Xeneon(deps()).data()["today"]["cost"] == 0
 
 
 def test_package_contains_the_domain_and_no_placeholder():

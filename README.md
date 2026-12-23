@@ -539,7 +539,7 @@ The data stays on your server; only the shortcut and the local login are removed
 
 ## Corsair Xeneon Edge widget
 
-A native iCUE widget (`.icuewidget`) for the Xeneon Edge touch display: limits, running sessions, today's totals and server load. It refreshes every 5 seconds, keeps the last values when the connection drops and reconnects on its own. Tapping a session opens its chat in the PC's browser. The widget's text is German.
+A native iCUE widget (`.icuewidget`) for the Xeneon Edge touch display: limits, running sessions, today's totals including estimated costs, and server load. It refreshes every 5 seconds, keeps the last values when the connection drops and reconnects on its own. Tapping a session opens its chat in the PC's browser. The widget's text is German.
 
 1. Set `DECK_DOMAIN` in `.env`: the server writes it into the package, and the widget may talk to that host only (HTTPS, port 443).
 2. On the Windows PC (iCUE 5.54 or newer) open **Konto → Xeneon Edge**, download the package and create a widget key.

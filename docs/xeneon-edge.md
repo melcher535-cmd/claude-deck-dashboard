@@ -25,6 +25,12 @@ Das Widget zeigt Limits, laufende Sessions, die Zahlen von heute und die Serverl
 - Größe S zeigt eine Ansicht zur Zeit, umschalten über die Reiter oben.
 - Status oben rechts antippen: sofort neu verbinden.
 
+- Kosten sind eine Schätzung aus dem Kostenlog des Servers, der Tag wechselt um Mitternacht UTC. Größe M zeigt die Zahlen von heute nicht.
+
+## Aktualisieren
+
+Eine neue Version des Widgets kommt nicht von selbst auf den PC: Paket neu herunterladen und wie oben importieren. Verlangt iCUE danach den Schlüssel, einen neuen erzeugen.
+
 ## Wenn etwas klemmt
 
 | Anzeige | Bedeutung und Abhilfe |

@@ -626,7 +626,7 @@ features = Features(types.SimpleNamespace(
     claude_dir=CLAUDE_DIR, claude_bin=CLAUDE_BIN, roots=["/root"], tmux_socket=None, home=os.path.expanduser("~"),
     live_data=live_data, usage_data=usage_data, notify=lambda text: notify(text), find_session=find_session, read_session=read_session, chat_data=chat_data,
     session_id_ok=lambda s: bool(SESSION_ID.match(s))))
-widget = xeneon.Xeneon(types.SimpleNamespace(live_data=live_data, usage_data=usage_data, system_data=system_data, sessions_data=sessions_data))
+widget = xeneon.Xeneon(types.SimpleNamespace(live_data=live_data, usage_data=usage_data, system_data=system_data, sessions_data=sessions_data, costs_data=costs_data))
 netz = Netz(HERE, auth, lambda text: notify(text), DOMAIN)
 firewall = Firewall(lambda text: notify(text), lambda text: log_audit(AUDIT_LOG, "-", "/api/firewall", 200, text))
 dateien = Dateien()

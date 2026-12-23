@@ -5,6 +5,7 @@ const SCHLUESSEL = /^[\w-]{43}$/; // Form der Schluessel aus auth.py: halb Getip
 
 const stufe = prozent => prozent >= 95 ? "voll" : prozent >= 80 ? "knapp" : "";
 const kurz = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + " Mio" : n >= 1e4 ? Math.round(n / 1000) + " Tsd" : String(n);
+const dollar = n => `${n < 99.995 ? n.toFixed(2).replace(".", ",") : n.toFixed(0)} $`;
 const warten = versuche => Math.min(WARTEN_MAX_MS, 1000 * 2 ** versuche);
 function dauer(ms) {
   const min = Math.max(0, Math.floor(ms / 60000)), std = Math.floor(min / 60), tage = Math.floor(std / 24);
@@ -17,7 +18,7 @@ function folge(code, versuche) {
   return { lage: "weg", pause: warten(versuche) };
 }
 
-if (typeof module !== "undefined") module.exports = { stufe, kurz, dauer, folge, SCHLUESSEL };
+if (typeof module !== "undefined") module.exports = { stufe, kurz, dollar, dauer, folge, SCHLUESSEL };
 else {
   const $ = id => document.getElementById(id), deck = document.querySelector(".deck");
   let schluessel = null, daten = null, zuletzt = 0, versuche = 0, naechster = 0, uhr = 0, anfrage = null;
@@ -64,8 +65,8 @@ else {
     $("liste").replaceChildren(...(daten.sessions.length ? daten.sessions.map(zeile) : [el("p", "hinweis", "Keine Session läuft.")]));
     $("liste").scrollTop = scroll;
     $("sessions-zahl").textContent = `${aktiv} von ${daten.sessions.length} aktiv`;
-    $("tag").replaceChildren(...[["Sessions", daten.today.sessions], ["Nachrichten", daten.today.messages], ["Tokens", daten.today.output]]
-      .map(([name, n]) => el("div", "menge", el("b", "", kurz(n)), el("span", "klein", name))));
+    $("tag").replaceChildren(...[["Sessions", kurz(daten.today.sessions)], ["Nachrichten", kurz(daten.today.messages)], ["Tokens", kurz(daten.today.output)], ["Kosten", dollar(daten.today.cost)]]
+      .map(([name, wert]) => el("div", "menge", el("b", "", wert), el("span", "klein", name))));
     $("last").replaceChildren(balken("CPU", daten.server.cpu), balken("RAM", daten.server.ram), balken("Platte", daten.server.disk));
     $("laufzeit").textContent = `läuft ${dauer(daten.server.uptime * 1000)}`;
   }

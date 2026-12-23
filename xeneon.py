@@ -40,6 +40,7 @@ class Xeneon:
                 date = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
                 day = dict(self.d.sessions_data()["daily"]).get(date, {})
                 self.today_value = {k: day.get(k, 0) for k in ("sessions", "messages", "output")}
+                self.today_value["cost"] = dict(self.d.costs_data()["daily"]).get(date, 0)
                 self.today_at = self.clock()
             return self.today_value
 
